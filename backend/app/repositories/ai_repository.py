@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import threading
 from typing import Any
 
 from bson import ObjectId
@@ -7,27 +8,37 @@ from app.db.mongodb import database
 
 ai_knowledge_collection = database["ai_knowledge_documents"]
 
-# Indexes for verified-only retrieval, filtering, and safe document replacement
-ai_knowledge_collection.create_index(
-    [("verification_status", 1), ("is_active", 1)],
-    name="ai_kb_verification_active_index",
+_INDEX_LOCK = threading.Lock()
+_indexes_initialized = False
+
+_INDEX_SPECS: tuple[tuple[list[tuple[str, int]], str], ...] = (
+    ([("verification_status", 1), ("is_active", 1)], "ai_kb_verification_active_index"),
+    ([("scholarship_id", 1), ("is_active", 1)], "ai_kb_scholarship_active_index"),
+    ([("source_id", 1), ("is_active", 1)], "ai_kb_source_active_index"),
+    ([("doc_type", 1), ("is_active", 1)], "ai_kb_doctype_active_index"),
+    ([("document_key", 1), ("is_active", 1), ("chunk_index", 1)], "ai_kb_document_key_active_index"),
 )
-ai_knowledge_collection.create_index(
-    [("scholarship_id", 1), ("is_active", 1)],
-    name="ai_kb_scholarship_active_index",
-)
-ai_knowledge_collection.create_index(
-    [("source_id", 1), ("is_active", 1)],
-    name="ai_kb_source_active_index",
-)
-ai_knowledge_collection.create_index(
-    [("doc_type", 1), ("is_active", 1)],
-    name="ai_kb_doctype_active_index",
-)
-ai_knowledge_collection.create_index(
-    [("document_key", 1), ("is_active", 1), ("chunk_index", 1)],
-    name="ai_kb_document_key_active_index",
-)
+
+
+def ensure_ai_knowledge_indexes(*, force: bool = False) -> list[str]:
+    """
+    Explicitly initialize indexes for `ai_knowledge_documents`.
+
+    Safe to call multiple times; skips repeated calls after successful setup
+    unless `force=True`. Never runs implicitly at module import time.
+    """
+    global _indexes_initialized
+    if _indexes_initialized and not force:
+        return []
+
+    with _INDEX_LOCK:
+        if _indexes_initialized and not force:
+            return []
+        created: list[str] = []
+        for keys, name in _INDEX_SPECS:
+            created.append(ai_knowledge_collection.create_index(keys, name=name))
+        _indexes_initialized = True
+        return created
 
 
 def serialize_knowledge_doc(doc: dict) -> dict:

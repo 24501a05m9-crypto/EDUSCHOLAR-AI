@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pymongo.errors import OperationFailure
 
 from app.core.config import settings
 from app.api.v1.router import api_router
@@ -13,6 +14,7 @@ from app.db.mongodb import (
     check_mongodb_connection,
     close_mongodb_connection,
 )
+from app.repositories.ai_repository import ensure_ai_knowledge_indexes
 from app.services.notification_scheduler import notification_scheduler_loop
 
 _BEARER_RE = re.compile(r"(Bearer\s+)[A-Za-z0-9\-._~+/]+=*", re.IGNORECASE)
@@ -56,6 +58,16 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("MongoDB connection failed during startup.")
         raise
+
+    try:
+        ensure_ai_knowledge_indexes()
+    except OperationFailure as exc:
+        if exc.code == 8000:
+            logger.warning(
+                "Skipping AI knowledge index initialization during startup due to insufficient database privileges (code=8000)."
+            )
+        else:
+            raise
 
     stop_event = asyncio.Event()
     scheduler_task = None
