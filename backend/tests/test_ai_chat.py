@@ -350,3 +350,110 @@ def test_chat_maps_groq_errors_safely(error, expected_status):
     detail = resp.json()["detail"]
     assert isinstance(detail, str) and len(detail) > 0
     assert "gsk_" not in detail
+
+
+@pytest.mark.parametrize("greeting", ["Hi", "Hello!", "Namaste", "What can you do?", "Thanks"])
+def test_chat_greetings_return_helpful_intro_without_groq_or_citations(greeting):
+    client = TestClient(app)
+    _, student_headers = _create_user_and_token(client, "STUDENT", "chat_greet")
+    fake_groq = _FakeGroqClient(result=GroqCompletionResult(content="Should not run", model="m"))
+
+    with patch("app.services.ai_chat_service.get_groq_client", return_value=fake_groq):
+        resp = client.post(
+            "/api/v1/ai/chat",
+            headers=student_headers,
+            json={"message": greeting},
+        )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert fake_groq.calls == []
+    assert "eduscholar ai" in body["answer"].lower()
+    assert "could not find matching verified information" not in body["answer"].lower()
+    assert body["sources"] == []
+    assert body["supporting_excerpts"] == []
+    assert body["related_scholarships"] == []
+    assert body["last_verified"] is None
+    assert len(body["follow_up_suggestions"]) >= 1
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How does EduScholar AI work?",
+        "What is the application procedure on EduScholar AI?",
+        "Explain scholarship eligibility requirements in simple terms.",
+        "What documents are typically required for scholarships?",
+        "How do I apply for scholarships?",
+    ],
+)
+def test_chat_general_platform_and_application_guidance_uses_groq_without_citations(question):
+    client = TestClient(app)
+    _, student_headers = _create_user_and_token(client, "STUDENT", "chat_gen")
+    fake_groq = _FakeGroqClient(
+        result=GroqCompletionResult(
+            content="As general guidance, keep your documents ready and check eligibility in the platform.",
+            model="openai/gpt-oss-120b",
+        )
+    )
+
+    with patch("app.services.ai_chat_service.get_groq_client", return_value=fake_groq):
+        resp = client.post(
+            "/api/v1/ai/chat",
+            headers=student_headers,
+            json={"message": question},
+        )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert len(fake_groq.calls) == 1
+    system_prompt = fake_groq.calls[0]["messages"][0]["content"]
+    assert "GENERAL GUIDANCE mode" in system_prompt
+    assert "<verified_evidence>" not in fake_groq.calls[0]["messages"][-1]["content"]
+    assert "general guidance" in body["answer"].lower()
+    assert body["sources"] == []
+    assert body["supporting_excerpts"] == []
+    assert body["related_scholarships"] == []
+    assert body["last_verified"] is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "How do I apply for AICTE Pragati Scholarship?",
+        "What documents are required for National Post Matric Yojana?",
+    ],
+)
+def test_chat_specific_unverified_scheme_skips_groq_and_uses_no_evidence_fallback(question):
+    client = TestClient(app)
+    _, student_headers = _create_user_and_token(client, "STUDENT", "chat_spec_unv")
+    fake_groq = _FakeGroqClient(result=GroqCompletionResult(content="Should not run", model="m"))
+
+    with patch("app.services.ai_chat_service.get_groq_client", return_value=fake_groq):
+        resp = client.post(
+            "/api/v1/ai/chat",
+            headers=student_headers,
+            json={"message": question},
+        )
+
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert fake_groq.calls == []
+    assert "could not find matching verified information" in body["answer"].lower()
+    assert body["sources"] == []
+
+
+def test_chat_general_guidance_maps_groq_failure_safely():
+    client = TestClient(app)
+    _, student_headers = _create_user_and_token(client, "STUDENT", "chat_gen_err")
+    fake_groq = _FakeGroqClient(error=GroqTimeoutError())
+
+    with patch("app.services.ai_chat_service.get_groq_client", return_value=fake_groq):
+        resp = client.post(
+            "/api/v1/ai/chat",
+            headers=student_headers,
+            json={"message": "What documents are typically required for scholarships?"},
+        )
+
+    assert resp.status_code == 504
+    assert "timed out" in resp.json()["detail"].lower()
