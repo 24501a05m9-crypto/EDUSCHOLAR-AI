@@ -1,0 +1,97 @@
+# Render Blueprint for EduScholar AI (reference configuration; do not put secrets here).
+# Set every `sync: false` variable in the Render Dashboard before starting services.
+# Replace nothing in this file with real credentials or fabricated URLs.
+
+services:
+  - type: web
+    name: eduscholar-ai-backend
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/v1/health
+    autoDeploy: false
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.0"
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: API_V1_PREFIX
+        value: /api/v1
+      - key: DATABASE_URL
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: eduscholar_db
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: JWT_ALGORITHM
+        value: HS256
+      - key: ACCESS_TOKEN_EXPIRE_MINUTES
+        value: "30"
+      - key: REFRESH_TOKEN_EXPIRE_DAYS
+        value: "7"
+      # JSON array of explicit deployed frontend origin(s), e.g. ["https://<your-frontend>.onrender.com"]
+      - key: CORS_ORIGINS
+        sync: false
+      # Deployed frontend origin, e.g. https://<your-frontend>.onrender.com
+      - key: FRONTEND_BASE_URL
+        sync: false
+      - key: TIMEZONE
+        value: Asia/Kolkata
+      - key: RATE_LIMIT_ENABLED
+        value: "true"
+      - key: RATE_LIMIT_WINDOW_SECONDS
+        value: "60"
+      - key: RATE_LIMIT_LOGIN_MAX
+        value: "10"
+      - key: RATE_LIMIT_REGISTER_MAX
+        value: "5"
+      - key: RATE_LIMIT_AI_CHAT_MAX
+        value: "20"
+      # Render terminates TLS at its reverse proxy; enable carefully if verifying client IPs
+      - key: RATE_LIMIT_TRUST_PROXY_HEADERS
+        value: "true"
+      - key: SMTP_ENABLED
+        value: "false"
+      - key: NOTIFICATION_SCHEDULER_ENABLED
+        value: "true"
+      - key: NOTIFICATION_SCHEDULER_INTERVAL_SECONDS
+        value: "60"
+      - key: COLLECTION_SCHEDULER_ENABLED
+        value: "false"
+      - key: COLLECTION_AUTO_PUBLISH_ENABLED
+        value: "false"
+      - key: AI_ENABLED
+        value: "false"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: AI_TIMEOUT_SECONDS
+        value: "25"
+      - key: AI_MAX_TOKENS
+        value: "800"
+
+  - type: web
+    name: eduscholar-ai-frontend
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    autoDeploy: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      # Set to https://<your-backend>.onrender.com/api/v1 before building
+      - key: VITE_API_BASE_URL
+        sync: false
+      - key: VITE_AI_USE_MOCK
+        value: "false"
