@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import re
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
@@ -9,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pymongo.errors import OperationFailure
 
 from app.core.config import settings
+from app.core import metrics
 from app.api.v1.router import api_router
 from app.db.mongodb import (
     check_mongodb_connection,
@@ -171,6 +173,23 @@ async def security_headers_middleware(request: Request, call_next):
             "max-age=31536000; includeSubDomains",
         )
     return response
+
+
+@app.middleware("http")
+async def chat_metrics_middleware(request: Request, call_next):
+    if request.method != "POST" or request.url.path != f"{settings.API_V1_PREFIX}/ai/chat":
+        return await call_next(request)
+    start, status = time.perf_counter(), 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+        return response
+    finally:
+        metrics.CHAT_REQUESTS.labels(str(status)).inc()
+        metrics.CHAT_SECONDS.observe(time.perf_counter() - start)
+
+
+app.include_router(metrics.router)
 
 
 @app.exception_handler(HTTPException)

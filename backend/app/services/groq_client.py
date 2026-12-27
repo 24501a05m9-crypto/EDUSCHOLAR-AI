@@ -5,7 +5,7 @@ from typing import Any
 import httpx
 
 from app.core.config import settings
-
+from app.core import metrics
 logger = logging.getLogger("eduscholar.groq")
 
 _PLACEHOLDER_KEYS = {
@@ -308,8 +308,10 @@ class GroqClient:
             )
             raise GroqInvalidResponseError() from None
 
-        return self._parse_response(data, fallback_model=chosen_model)
-
+        result = self._parse_response(data, fallback_model=chosen_model)
+        metrics.LLM_TOKENS.labels("input").inc(result.prompt_tokens or 0)
+        metrics.LLM_TOKENS.labels("output").inc(result.completion_tokens or 0)
+        return result
 
 def get_groq_client() -> GroqClient:
     return GroqClient()

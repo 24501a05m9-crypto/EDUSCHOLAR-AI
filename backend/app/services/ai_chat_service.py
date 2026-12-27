@@ -2,7 +2,7 @@ from datetime import datetime
 import json
 import re
 from typing import Optional
-
+from app.core import metrics
 from app.db.mongodb import database
 from app.repositories.scholarship_repository import get_scholarship_by_id
 from app.schemas.ai import (
@@ -916,13 +916,14 @@ def answer_scholarship_question(
         and not _is_unsupported_specific_scholarship_question(sanitized_message)
     ):
         return _build_clarification_response()
-
-    hits = retrieve_verified_knowledge(
-        retrieval_query,
-        top_k=top_k,
-        preferred_state=preferred_state,
-        preferred_category=preferred_category,
-    )
+    with metrics.RAG_SECONDS.time():
+        hits = retrieve_verified_knowledge(
+            retrieval_query,
+            top_k=top_k,
+            preferred_state=preferred_state,
+            preferred_category=preferred_category,
+        )
+    metrics.RAG_SEARCHES.labels("found" if hits else "none").inc()
 
     if not hits:
         if (
