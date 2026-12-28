@@ -1,7 +1,7 @@
 import { getWebInstrumentations, initializeFaro } from '@grafana/faro-web-sdk';
 
 initializeFaro({
-  url: 'https://grafana.net',
+  url: 'https://faro-collector-prod-ap-south-1.grafana.net/collect/a56e58e5d1cbec40c4e7e60eb269b0c8',
   app: {
     name: 'eduscholar-AI',
     version: '1.0.0',
