@@ -1,3 +1,4 @@
+import logging
 import os
 import secrets
 
@@ -16,8 +17,13 @@ router = APIRouter()
 
 @router.get("/metrics", include_in_schema=False)
 def metrics(request: Request):
-    token = os.getenv("METRICS_TOKEN", "")
-    given = request.headers.get("authorization", "")
-    if not token or not secrets.compare_digest(given.encode(), f"Bearer {token}".encode()):
+    token = os.getenv("METRICS_TOKEN", "").strip()
+    scheme, _, given = request.headers.get("authorization", "").partition(" ")
+    given = given.strip()
+    if (not token or scheme.lower() != "bearer"
+            or not secrets.compare_digest(given.encode(), token.encode())):
+        logging.getLogger("eduscholar.metrics").warning(
+            "Metrics denied: scheme=%r received_length=%d expected_length=%d",
+            scheme[:10] if given else "none", len(given), len(token))
         raise HTTPException(status_code=404)
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
