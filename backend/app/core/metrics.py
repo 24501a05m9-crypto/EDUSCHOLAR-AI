@@ -25,5 +25,6 @@ def metrics(request: Request):
         logging.getLogger("eduscholar.metrics").warning(
             "Metrics denied: scheme=%r received_length=%d expected_length=%d",
             scheme[:10] if given else "none", len(given), len(token))
-        raise HTTPException(status_code=404)
+        raise HTTPException(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
