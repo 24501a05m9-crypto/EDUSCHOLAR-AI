@@ -1,3 +1,17 @@
+import { getWebInstrumentations, initializeFaro } from '@grafana/faro-web-sdk';
+
+initializeFaro({
+  url: 'https://grafana.net',
+  app: {
+    name: 'eduscholar-AI',
+    version: '1.0.0',
+    environment: 'production',
+  },
+  instrumentations: [
+    ...getWebInstrumentations(),
+  ],
+});
+
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
