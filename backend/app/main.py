@@ -189,9 +189,14 @@ async def chat_metrics_middleware(request: Request, call_next):
         metrics.CHAT_SECONDS.observe(time.perf_counter() - start)
 
 
-app.include_router(metrics.router)
 
-
+@app.middleware("http")
+async def active_users_middleware(request: Request, call_next):
+    response = await call_next(request)
+    if (request.method != "OPTIONS" and response.status_code < 400
+            and request.url.path.startswith(settings.API_V1_PREFIX)):
+        metrics.record_user(request.headers.get("authorization", ""))
+    return response
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     return JSONResponse(
